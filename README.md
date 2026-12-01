@@ -34,6 +34,23 @@ Once running, open the app in your browser:
 You can also connect to the HTTPS port via the host's ip.
 The application may not load if access via the HTTP port.
 
+### Test gym account
+
+`backend/db/seed_test_gym.sql` adds a gym account with equipment already set up. Its username and password are at the top of that file. Load it once the database is running:
+
+```bash
+docker compose exec -T db psql -U fittrack -d fittrack < backend/db/seed_test_gym.sql
+```
+
+In PowerShell:
+
+```powershell
+Get-Content backend/db/seed_test_gym.sql | docker compose exec -T db psql -U fittrack -d fittrack
+```
+
+To try making a workout plan, sign up for a regular user account in the app and pick "Test Gym".
+Only load this file into a test database.
+
 To check status or stop everything:
 
 ```bash

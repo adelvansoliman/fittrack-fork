@@ -145,14 +145,20 @@ void AccountModule::ChangeOrganization(const std::string& newOrganization) {
 }
 
 void AccountModule::DeleteAccount() {
+  if (!currentUser) {
+    return;
+  }
+
   auto url = GetHost();
   url.setPath("/api/v1/UserApi/delete");
   const QNetworkRequest request(url);
 
-  currentUser = std::nullopt;
-
+  // Read the username before clearing the user. Reading it after
+  // currentUser is reset is undefined behavior.
   QJsonObject json;
   json["username"] = QString(currentUser->GetUsername().c_str());
+
+  currentUser = std::nullopt;
 
   const auto jsonDoc = QJsonDocument(json);
 
