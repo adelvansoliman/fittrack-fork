@@ -49,6 +49,9 @@ public:
   /// Body: {"gym": "testgym", "exercises": ["0031", ...]}, the exercises left
   /// in the plan, in order. The member now holds the first one's equipment.
   /// An empty list ends the workout and frees what they held.
+  /// If other members are using all of the first one's equipment, it gives
+  /// {"replacement": {...}}, an exercise on free equipment to do instead,
+  /// and the member holds that one's equipment. Otherwise it gives {}.
   /// Sends 401 if no one is logged in.
   void finish(const HttpRequestPtr &req,
               std::function<void(const HttpResponsePtr &)> &&callback);

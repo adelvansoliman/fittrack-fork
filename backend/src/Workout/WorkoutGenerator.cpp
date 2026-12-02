@@ -276,3 +276,8 @@ std::vector<Exercise> SwapOptions(const std::vector<Exercise> &exercises,
   skipWithCurrent.insert(current.id);
   return Choices(exercises, current.category, equipment, skipWithCurrent);
 }
+
+bool CanDoWith(const Exercise &exercise,
+               const std::set<std::string> &equipment) {
+  return CanDo(exercise, equipment);
+}

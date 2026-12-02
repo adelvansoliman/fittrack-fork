@@ -137,9 +137,29 @@ void WorkoutPlanModule::FinishWorkout() {
   json["gym"] = gym;
   json["exercises"] = exerciseArray;
 
+  // If the next exercise's equipment is all in use, the server sends a
+  // replacement on free equipment, like Equipment in Use does.
+  const std::string nextId = exercises.empty() ? "" : exercises.front().id;
+
   QNetworkReply *reply = App::Get()->moduleController()->qnam()->post(
       request, QJsonDocument(json).toJson());
-  QObject::connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+
+  QObject::connect(reply, &QNetworkReply::finished, [=, this]() {
+    const auto code =
+      reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+
+    if (code == 200) {
+      const auto jsonObject = QJsonDocument::fromJson(reply->readAll()).object();
+
+      // Only use it if the member is still on the exercise it replaces.
+      if (jsonObject.contains("replacement") && !exercises.empty() &&
+          exercises.front().id == nextId) {
+        exercises.front() = ReadJsonAsExercise(jsonObject["replacement"].toObject());
+        App::Get()->mainWindow()->resumeWorkout()->Refresh();
+      }
+    }
+  reply->deleteLater();
+  });
 
   if (exercises.empty()) {
     EndWorkoutPlan();

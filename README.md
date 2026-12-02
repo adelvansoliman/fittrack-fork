@@ -56,7 +56,7 @@ Only load this file into a test database.
 While a member is logged in and working through a plan, the equipment their current exercise needs counts as in use:
 
 - Making a plan takes the first exercise's equipment.
-- **Finished** frees it and takes the next exercise's. Finishing the last exercise frees everything.
+- **Finished** frees it and takes the next exercise's. If other members are using all of that equipment, the next exercise is swapped for one on free equipment, as if you'd pressed **Equipment in Use**. Finishing the last exercise frees everything.
 - **Equipment in Use** swaps to an exercise on equipment that's free, and takes that instead.
 - Signing out frees everything. So does 20 minutes with no activity, in case someone leaves without finishing.
 

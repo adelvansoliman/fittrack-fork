@@ -331,9 +331,35 @@ void WorkoutApi::finish(
 
   // The member moves on to the first exercise left and holds its equipment.
   // With none left, the workout is over and they hold nothing.
-  HoldEquipment(*memberId, *gymId, FirstExercise((*json)["exercises"]));
+  const auto &left = (*json)["exercises"];
+  const Exercise *next = FirstExercise(left);
+  const Exercise *held = next;
 
-  SendStatus(req, callback, k200OK);
+  // If other members are using every unit of the next exercise's equipment,
+  // the member is moved to an exercise that trains the same movement on free
+  // equipment, the same one Equipment in Use would give. If there isn't one,
+  // they keep the next exercise and wait for the equipment.
+  Json::Value result(Json::objectValue);
+  std::vector<Exercise> choices;
+  if (next != nullptr) {
+    const auto available = FreeEquipment(*gymId, *memberId);
+    if (!CanDoWith(*next, available)) {
+      std::set<std::string> skip;
+      for (const auto &id : left) {
+        skip.insert(id.asString());
+      }
+
+      choices = SwapOptions(Exercises(), *next, available, skip);
+      if (!choices.empty()) {
+        held = &choices.front();
+        result["replacement"] = ToJson(*held);
+      }
+    }
+  }
+
+  HoldEquipment(*memberId, *gymId, held);
+
+  SendJson(result, req, callback);
 }
 
 } // namespace api::v1

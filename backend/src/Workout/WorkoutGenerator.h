@@ -38,4 +38,8 @@ std::vector<Exercise> SwapOptions(const std::vector<Exercise> &exercises,
                                   const std::set<std::string> &equipment,
                                   const std::set<std::string> &skip);
 
+// True if the exercise needs no equipment, or only equipment in the list.
+bool CanDoWith(const Exercise &exercise,
+               const std::set<std::string> &equipment);
+
 #endif // FITTRACK_WORKOUTGENERATOR_H
