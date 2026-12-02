@@ -34,7 +34,8 @@ CREATE TABLE IF NOT EXISTS gym_equipment (
     user_id        INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
     equipment_type VARCHAR(50)  NOT NULL,
     count          INTEGER      NOT NULL CHECK (count > 0),
-    -- How many pieces workout plans have marked as in use, up to count.
+    -- No longer used: how much is in use is counted from active_workouts.
+    -- It's kept so older versions of the backend still work with this database.
     in_use         INTEGER      NOT NULL DEFAULT 0,
 
     PRIMARY KEY (user_id, equipment_type)
@@ -42,3 +43,15 @@ CREATE TABLE IF NOT EXISTS gym_equipment (
 
 -- Adds in_use to databases made before it existed.
 ALTER TABLE gym_equipment ADD COLUMN IF NOT EXISTS in_use INTEGER NOT NULL DEFAULT 0;
+
+-- The equipment each member with a workout going is using right now: what
+-- their current exercise needs. A gym's equipment in use is counted from these.
+-- A row with no activity for 20 minutes counts as abandoned.
+CREATE TABLE IF NOT EXISTS active_workouts (
+    user_id        INTEGER      PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+    gym_id         INTEGER      NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+    -- Uses the exercise dataset's labels, like "cable". "body weight" isn't in
+    -- any gym's list, so those exercises don't use up the gym's equipment.
+    equipment_type VARCHAR(50)  NOT NULL,
+    updated_at     TIMESTAMPTZ  NOT NULL DEFAULT now()
+);

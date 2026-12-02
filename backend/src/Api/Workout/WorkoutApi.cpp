@@ -12,6 +12,7 @@
 
 #include "../../Util/DataTypeUtil.h"
 #include "../../Util/HttpUtils.h"
+#include "../../Workout/EquipmentInUse.h"
 #include "../../Workout/WorkoutGenerator.h"
 
 namespace {
@@ -98,35 +99,29 @@ FindGymOrSendError(const std::string &username, const HttpRequestPtr &req,
   return rows[0]["id"].as<int>();
 }
 
-// The equipment names in the gym's list, like "dumbbell".
-static std::set<std::string> GymEquipment(int gymId) {
-  const auto rows = app().getDbClient()->execSqlSync(
-      "SELECT equipment_type FROM gym_equipment WHERE user_id = $1", gymId);
-
-  std::set<std::string> equipment;
-  for (const auto &row : rows) {
-    equipment.insert(row["equipment_type"].as<std::string>());
+// The id of the logged-in account, or nothing if no one is logged in.
+// Only logged-in members' workouts hold equipment.
+static std::optional<int> LoggedInId(const HttpRequestPtr &req) {
+  const auto session = req->session();
+  if (!session) {
+    return std::nullopt;
   }
-  return equipment;
+
+  const auto authenticated = session->getOptional<bool>("authenticated");
+  if (!authenticated || !*authenticated) {
+    return std::nullopt;
+  }
+
+  return session->getOptional<int>("userId");
 }
 
-// Marks one more piece of each equipment type the plan uses as in use,
-// but never more than the gym has. Body weight isn't in the gym's list,
-// so nothing changes for it.
-static void MarkInUse(int gymId, const std::vector<Exercise> &exercises) {
-  std::set<std::string> equipment;
-  for (const auto &exercise : exercises) {
-    equipment.insert(exercise.equipment);
+// The first exercise in a JSON list of exercise ids, or nullptr if the list
+// is empty or the id isn't known.
+static const Exercise *FirstExercise(const Json::Value &ids) {
+  if (!ids.isArray() || ids.empty()) {
+    return nullptr;
   }
-
-  // Everything done through the transaction is saved together.
-  const auto transaction = app().getDbClient()->newTransaction();
-  for (const auto &name : equipment) {
-    transaction->execSqlSync(
-        "UPDATE gym_equipment SET in_use = LEAST(in_use + 1, count) "
-        "WHERE user_id = $1 AND equipment_type = $2",
-        gymId, name);
-  }
+  return FindExercise(Exercises(), (*ids.begin()).asString());
 }
 
 static Json::Value ToJson(const std::vector<std::string> &names) {
@@ -232,15 +227,23 @@ void WorkoutApi::createPlan(
     return;
   }
 
+  // Equipment that other members are all using is left out. The member's own
+  // isn't counted as in use, since this plan replaces any plan they had.
+  const auto memberId = LoggedInId(req);
+  const auto equipment = FreeEquipment(*gymId, memberId.value_or(-1));
+
   // A random seed gives a different plan each time.
-  auto plan = MakePlan(Exercises(), *primary, *secondary, *tertiary,
-                       GymEquipment(*gymId), std::random_device()());
+  auto plan = MakePlan(Exercises(), *primary, *secondary, *tertiary, equipment,
+                       std::random_device()());
   if (!plan.error.empty()) {
     SendError(plan.error, req, callback, k422UnprocessableEntity);
     return;
   }
 
-  MarkInUse(*gymId, plan.exercises);
+  // The member starts on the first exercise, so they hold its equipment.
+  if (memberId) {
+    HoldEquipment(*memberId, *gymId, &plan.exercises.front());
+  }
 
   Json::Value exercises(Json::arrayValue);
   for (const auto &exercise : plan.exercises) {
@@ -280,15 +283,57 @@ void WorkoutApi::swap(const HttpRequestPtr &req,
     skip.insert(id.asString());
   }
 
+  // Equipment that other members are all using isn't offered.
+  const auto memberId = LoggedInId(req);
+  const auto choices = SwapOptions(
+      allExercises, *current, FreeEquipment(*gymId, memberId.value_or(-1)),
+      skip);
+
   Json::Value options(Json::arrayValue);
-  for (const auto &option :
-       SwapOptions(allExercises, *current, GymEquipment(*gymId), skip)) {
+  for (const auto &option : choices) {
     options.append(ToJson(option));
+  }
+
+  // The app puts the first option in place of the skipped exercise. With no
+  // options, it moves on to the next exercise in the plan instead.
+  if (memberId) {
+    const Exercise *next =
+        choices.empty() ? FirstExercise((*json)["skip"]) : &choices.front();
+    HoldEquipment(*memberId, *gymId, next);
   }
 
   Json::Value result;
   result["options"] = options;
   SendJson(result, req, callback);
+}
+
+void WorkoutApi::finish(
+    const HttpRequestPtr &req,
+    std::function<void(const HttpResponsePtr &)> &&callback) {
+
+  // Turn the plain text into JSON.
+  auto json = ParseJson(req);
+  if (!json) {
+    SendStatus(req, callback, k400BadRequest);
+    return;
+  }
+
+  const auto memberId = LoggedInId(req);
+  if (!memberId) {
+    SendStatus(req, callback, k401Unauthorized);
+    return;
+  }
+
+  auto gymId = FindGymOrSendError((*json)["gym"].asString(), req, callback);
+  if (!gymId) {
+    return;
+  }
+
+  // The member moves on to the first exercise left and holds its equipment.
+  // With none left, the workout is over and they hold nothing.
+  HoldEquipment(*memberId, *gymId, FirstExercise((*json)["exercises"]));
+
+  SendStatus(req, callback, k200OK);
 }
 
 } // namespace api::v1

@@ -51,6 +51,26 @@ Get-Content backend/db/seed_test_gym.sql | docker compose exec -T db psql -U fit
 To try making a workout plan, sign up for a regular user account in the app and pick "Test Gym".
 Only load this file into a test database.
 
+### Equipment in use
+
+While a member is logged in and working through a plan, the equipment their current exercise needs counts as in use:
+
+- Making a plan takes the first exercise's equipment.
+- **Finished** frees it and takes the next exercise's. Finishing the last exercise frees everything.
+- **Equipment in Use** swaps to an exercise on equipment that's free, and takes that instead.
+- Signing out frees everything. So does 20 minutes with no activity, in case someone leaves without finishing.
+
+When every unit of a type is in use, new plans and swaps leave that type out until one is freed.
+The app doesn't show the counts yet. To see them, open `/api/v1/EquipmentApi/<gym username>` in the browser, for example `https://localhost:8080/api/v1/EquipmentApi/testgym`, and look at `in_use`.
+
+To try it, log in as two members at once, for example in a normal and a private Firefox window.
+
+If your database was made before this feature, add the new table by loading the schema again. This keeps your data:
+
+```powershell
+Get-Content backend/db/schema.sql | docker compose exec -T db psql -U fittrack -d fittrack
+```
+
 To check status or stop everything:
 
 ```bash

@@ -12,6 +12,7 @@
 #include "../Util/DataTypeUtil.h"
 #include "../Util/HttpUtils.h"
 #include "../Util/JsonUtil.h"
+#include "../Workout/EquipmentInUse.h"
 
 namespace {
 
@@ -184,7 +185,16 @@ void EquipmentApi::getEquipment(
         return;
     }
 
-    const Json::Value json = ListJson(app().getDbClient(), gymId.value());
+    Json::Value json = ListJson(app().getDbClient(), gymId.value());
+
+    // Adds how many of each are in use by members' workouts right now,
+    // like {"type": 4, "amount": 6, "in_use": 2}.
+    const auto inUse = EquipmentInUse(gymId.value());
+    for (auto &item : json["equipment"]) {
+        const auto type = static_cast<EquipmentType>(item["type"].asInt());
+        const auto used = inUse.find(EquipmentTypeToDBName(type));
+        item["in_use"] = used == inUse.end() ? 0 : used->second;
+    }
 
     SendJson(json, req, callback);
 }

@@ -9,6 +9,7 @@
 #include "../../../../shared/src/Structs/User.h"
 #include "../../Util/HttpUtils.h"
 #include "../../Util/JsonUtil.h"
+#include "../../Workout/EquipmentInUse.h"
 #include "../../models/Users.h"
 
 using namespace drogon::orm;
@@ -19,6 +20,10 @@ void UserApi::logout(const HttpRequestPtr &req,
                      std::function<void(const HttpResponsePtr &)> &&callback) {
   auto session = req->session();
   if (session) {
+    // Logging out ends the member's workout, so their equipment is free.
+    if (const auto userId = session->getOptional<int>("userId")) {
+      ReleaseEquipment(*userId);
+    }
     session->clear();
   }
 

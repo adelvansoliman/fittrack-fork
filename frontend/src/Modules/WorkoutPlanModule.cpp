@@ -122,6 +122,25 @@ void WorkoutPlanModule::GetBodyParts() {
 void WorkoutPlanModule::FinishWorkout() {
   exercises.erase(exercises.begin());
 
+  // Tell the server which exercises are left, so it can mark the next one's
+  // equipment as in use. An empty list ends the workout.
+  auto url = GetHost();
+  url.setPath("/api/v1/WorkoutApi/finish");
+  const QNetworkRequest request(url);
+
+  QJsonArray exerciseArray;
+  for (const Exercise& ex : exercises) {
+    exerciseArray.push_back(ex.id.c_str());
+  }
+
+  QJsonObject json;
+  json["gym"] = gym;
+  json["exercises"] = exerciseArray;
+
+  QNetworkReply *reply = App::Get()->moduleController()->qnam()->post(
+      request, QJsonDocument(json).toJson());
+  QObject::connect(reply, &QNetworkReply::finished, reply, &QObject::deleteLater);
+
   if (exercises.empty()) {
     EndWorkoutPlan();
   }
